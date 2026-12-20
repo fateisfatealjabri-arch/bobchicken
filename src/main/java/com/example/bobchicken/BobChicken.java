@@ -66,7 +66,7 @@ public class BobChicken implements ModInitializer {
 
     private static ServerBossEvent getOrCreateBossBar(UUID bobId) {
         return BOB_BOSS_BARS.computeIfAbsent(bobId, id ->
-            new ServerBossEvent(Component.literal("Bob [100/100 HP]"), BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS)
+ServerBossEvent(Identifier.fromNamespaceAndPath(MOD_ID, "bob_" + id), ...)
         );
     }
 
