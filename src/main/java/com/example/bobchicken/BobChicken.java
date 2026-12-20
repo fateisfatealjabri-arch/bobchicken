@@ -32,13 +32,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
-import java.util.Random;
-import java.util.UUID;
+import java.util.*;
 
 public class BobChicken implements ModInitializer {
     public static final String MOD_ID = "bobchicken";
@@ -55,8 +49,15 @@ public class BobChicken implements ModInitializer {
 
     private static final List<Item> HELPFUL_ITEMS = List.of(
         Items.NETHERITE_BLOCK, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE,
-        Items.DIAMOND_SWORD, Items.SHIELD, Items.TOTEM_OF_UNDYING,
-        Items.OBSIDIAN, Items.COBWEB, Items.ARROW, Items.BOW, Items.IRON_GOLEM_SPAWN_EGG
+        Items.BREEZE_ROD, Items.MACE, Items.DIAMOND_SWORD, Items.SHIELD,
+        Items.TOTEM_OF_UNDYING, Items.OBSIDIAN, Items.COBWEB, Items.ARROW, Items.BOW,
+        Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS,
+        Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS,
+        Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE, Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS
+    );
+
+    private static final Set<Item> RARE_STACKABLES = Set.of(
+        Items.NETHERITE_BLOCK, Items.ENCHANTED_GOLDEN_APPLE, Items.BREEZE_ROD
     );
 
     private static Item registerItem(String name) {
@@ -80,7 +81,6 @@ public class BobChicken implements ModInitializer {
         if (bob.getAttribute(Attributes.MOVEMENT_SPEED) != null) bob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.35);
         bob.setHealth(600.0f);
         bob.setCustomName(Component.literal("Bob").withStyle(Style.EMPTY.withColor(0xFF5555).withBold(true)));
-
         level.playSound(null, bob.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.5f, 0.8f);
         for (ServerPlayer p : level.players()) {
             p.sendSystemMessage(Component.literal("Bob has grown up! Right-click him to ride and fly!").withStyle(Style.EMPTY.withColor(0xAA0000).withBold(true)), false);
@@ -90,52 +90,44 @@ public class BobChicken implements ModInitializer {
     @Override
     public void onInitialize() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-            dispatcher.register(Commands.literal("spawnbob")
-                .executes(context -> {
-                    ServerLevel level = context.getSource().getLevel();
-                    EntityType<?> chickenType = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("chicken"));
-                    if (!(chickenType.create(level, EntitySpawnReason.COMMAND) instanceof Chicken bob)) return 0;
+            dispatcher.register(Commands.literal("spawnbob").executes(ctx -> {
+                ServerLevel level = ctx.getSource().getLevel();
+                EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("chicken"));
+                if (!(type.create(level, EntitySpawnReason.COMMAND) instanceof Chicken bob)) return 0;
+                bob.snapTo(ctx.getSource().getPosition().x, ctx.getSource().getPosition().y, ctx.getSource().getPosition().z, 0, 0);
+                bob.setBaby(true);
+                bob.setAge(-GROW_UP_TICKS);
+                bob.addTag(BOB_TAG);
+                bob.setCustomName(Component.literal("Bob").withStyle(Style.EMPTY.withColor(0xFFAA00).withBold(true)));
+                bob.setCustomNameVisible(true);
+                bob.setGlowingTag(true);
+                bob.setPersistenceRequired();
+                if (bob.getAttribute(Attributes.MAX_HEALTH) != null) bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100.0);
+                bob.setHealth(100.0f);
+                level.addFreshEntity(bob);
+                getOrCreateBossBar(bob.getUUID());
+                ctx.getSource().sendSuccess(() -> Component.literal("Bob spawned!").withStyle(Style.EMPTY.withColor(0x55FF55)), true);
+                return 1;
+            }));
 
-                    bob.snapTo(context.getSource().getPosition().x, context.getSource().getPosition().y, context.getSource().getPosition().z, 0, 0);
-                    bob.setBaby(true);
-                    bob.setAge(-GROW_UP_TICKS);
-                    bob.addTag(BOB_TAG);
-                    bob.setCustomName(Component.literal("Bob").withStyle(Style.EMPTY.withColor(0xFFAA00).withBold(true)));
-                    bob.setCustomNameVisible(true);
-                    bob.setGlowingTag(true);
-                    bob.setPersistenceRequired();
-                    if (bob.getAttribute(Attributes.MAX_HEALTH) != null) bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100.0);
-                    bob.setHealth(100.0f);
-
-                    level.addFreshEntity(bob);
-                    getOrCreateBossBar(bob.getUUID());
-                    context.getSource().sendSuccess(() -> Component.literal("Bob spawned!").withStyle(Style.EMPTY.withColor(0x55FF55)), true);
-                    return 1;
-                }));
-
-            dispatcher.register(Commands.literal("growbob")
-                .executes(context -> {
-                    ServerLevel level = context.getSource().getLevel();
-                    Vec3 pos = context.getSource().getPosition();
-                    AABB box = new AABB(pos.x - 64, pos.y - 64, pos.z - 64, pos.x + 64, pos.y + 64, pos.z + 64);
-                    List<Chicken> bobs = level.getEntitiesOfClass(Chicken.class, box, b -> b.entityTags().contains(BOB_TAG) && !b.entityTags().contains(BUFF_TAG));
-                    if (bobs.isEmpty()) {
-                        context.getSource().sendFailure(Component.literal("No Bob found within 64 blocks!"));
-                        return 0;
-                    }
-                    for (Chicken bob : bobs) {
-                        transformToBuffBob(level, bob);
-                    }
-                    return bobs.size();
-                }));
+            dispatcher.register(Commands.literal("growbob").executes(ctx -> {
+                ServerLevel level = ctx.getSource().getLevel();
+                Vec3 pos = ctx.getSource().getPosition();
+                AABB box = new AABB(pos.x - 64, pos.y - 64, pos.z - 64, pos.x + 64, pos.y + 64, pos.z + 64);
+                List<Chicken> bobs = level.getEntitiesOfClass(Chicken.class, box, b -> b.entityTags().contains(BOB_TAG) && !b.entityTags().contains(BUFF_TAG));
+                if (bobs.isEmpty()) {
+                    ctx.getSource().sendFailure(Component.literal("No Bob found within 64 blocks!"));
+                    return 0;
+                }
+                for (Chicken bob : bobs) transformToBuffBob(level, bob);
+                return bobs.size();
+            }));
         });
 
         UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
             if (!level.isClientSide() && hand == InteractionHand.MAIN_HAND && entity instanceof Chicken bob && bob.entityTags().contains(BOB_TAG)) {
                 getOrCreateBossBar(bob.getUUID());
                 ItemStack stack = player.getItemInHand(hand);
-
-                // Medium Health Potion = 150 hearts (300 HP), Mega Health Potion = 300 hearts (600 HP)
                 float healAmount = stack.is(MEGA_HEALTH_POTION) ? 600.0f : (stack.is(MEDIUM_HEALTH_POTION) ? 300.0f : 0.0f);
                 if (healAmount > 0.0f) {
                     if (bob.getHealth()  {
@@ -152,5 +144,8 @@ public class BobChicken implements ModInitializer {
                         player.sendSystemMessage(Component.literal("Supply Drop! Received: Orbital Stab").withStyle(Style.EMPTY.withColor(0x55FFFF)), true);
                     } else {
                         Item chosen = HELPFUL_ITEMS.get(roll);
-                        ItemStack reward = new ItemStack(chosen, chosen == Items.NETHERITE_BLOCK ? 2 : 1);
-                        player.getInventory().add(reward);
+                        int maxStack = chosen.getDefaultMaxStackSize();
+                        int count = 1;
+                        if (maxStack > 1) {
+                            int tierRoll = RANDOM.nextInt(100);
+                            if (RARE_STACKABLES.contains(chosen)) {
