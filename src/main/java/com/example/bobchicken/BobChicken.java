@@ -20,10 +20,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -31,6 +28,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 
@@ -82,7 +80,9 @@ public class BobChicken implements ModInitializer {
                     bob.setGlowingTag(true);
                     bob.setPersistenceRequired();
 
-                    bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100.0);
+                    if (bob.getAttribute(Attributes.MAX_HEALTH) != null) {
+                        bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100.0);
+                    }
                     bob.setHealth(100.0f);
 
                     level.addFreshEntity(bob);
@@ -135,14 +135,14 @@ public class BobChicken implements ModInitializer {
                         Item chosen = HELPFUL_ITEMS.get(roll);
                         ItemStack reward = new ItemStack(chosen, chosen == Items.NETHERITE_BLOCK ? 2 : 1);
                         player.getInventory().add(reward);
-                        player.sendSystemMessage(Component.literal("Supply Drop! Received: " + reward.getHoverName().getString())
+                        player.sendSystemMessage(Component.literal("Supply Drop! Received: " + reward.getItemName().getString())
                             .withStyle(Style.EMPTY.withColor(0x55FFFF)), true);
                     }
                 }
             }
 
             for (ServerLevel level : server.getAllLevels()) {
-                for (Entity entity : level.getAllEntities()) {
+                for (Entity entity : level.getEntities().getAll()) {
                     if (entity instanceof Chicken bob && bob.getTags().contains(BOB_TAG)) {
                         handleBobLogic(level, bob);
                     }
@@ -158,22 +158,39 @@ public class BobChicken implements ModInitializer {
         bob.setCustomName(Component.literal(title + " [" + (int)Math.ceil(bob.getHealth()) + "/" + (int)bob.getMaxHealth() + " HP]")
             .withStyle(Style.EMPTY.withColor(color).withBold(true)));
 
-        // Baby Bob: Harmless & follows nearest player everywhere
+        // All mobs within 48 blocks target and swarm Bob
+        AABB searchBox = bob.getBoundingBox().inflate(48.0);
+        List<Mob> nearbyMobs = level.getEntitiesOfClass(Mob.class, searchBox, mob -> mob != bob && mob.isAlive());
+        for (Mob mob : nearbyMobs) {
+            mob.setTarget(bob);
+            if (mob.distanceToSqr(bob) > 2.25) {
+                mob.getNavigation().moveTo(bob, 1.25);
+            }
+        }
+
         if (!isBuff) {
+            // Baby Bob: Harmless & follows nearest player everywhere
             bob.setBaby(true);
             Player nearest = level.getNearestPlayer(bob, 48.0);
             if (nearest != null && bob.distanceToSqr(nearest) > 9.0) {
                 bob.getNavigation().moveTo(nearest, 1.35);
             }
-        }
+        } else {
+            // Buff Bob: Chases and attacks nearby mobs himself
+            Mob closestMob = nearbyMobs.stream()
+                .min(Comparator.comparingDouble(m -> m.distanceToSqr(bob)))
+                .orElse(null);
 
-        // All mobs within 48 blocks are hostile to Bob
-        AABB searchBox = bob.getBoundingBox().inflate(48.0);
-        List<Mob> nearbyMobs = level.getEntitiesOfClass(Mob.class, searchBox, mob -> mob != bob && mob.isAlive());
-        for (Mob mob : nearbyMobs) {
-            mob.setTarget(bob);
-            if (mob instanceof PathfinderMob pathMob && mob.getAttribute(Attributes.ATTACK_DAMAGE) == null) {
-                mob.goalSelector.addGoal(1, new MeleeAttackGoal(pathMob, 1.25, true));
+            if (closestMob != null) {
+                bob.getNavigation().moveTo(closestMob, 1.5);
+                if (bob.distanceToSqr(closestMob) <= 12.25 && bob.tickCount % 15 == 0) {
+                    closestMob.hurtServer(level, level.damageSources().mobAttack(bob), 18.0f);
+                }
+            } else {
+                Player nearest = level.getNearestPlayer(bob, 48.0);
+                if (nearest != null && bob.distanceToSqr(nearest) > 16.0) {
+                    bob.getNavigation().moveTo(nearest, 1.35);
+                }
             }
         }
 
@@ -181,16 +198,18 @@ public class BobChicken implements ModInitializer {
         if (bob.tickCount >= GROW_UP_TICKS && !isBuff) {
             bob.addTag(BUFF_TAG);
             bob.setBaby(false);
-            bob.getAttribute(Attributes.SCALE).setBaseValue(2.5);
-            bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(300.0);
-            bob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.35);
+            if (bob.getAttribute(Attributes.SCALE) != null) {
+                bob.getAttribute(Attributes.SCALE).setBaseValue(2.5);
+            }
+            if (bob.getAttribute(Attributes.MAX_HEALTH) != null) {
+                bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(300.0);
+            }
+            if (bob.getAttribute(Attributes.MOVEMENT_SPEED) != null) {
+                bob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.35);
+            }
             bob.setHealth(300.0f);
 
-            // Buff Bob defends himself against all mobs
-            bob.goalSelector.addGoal(1, new MeleeAttackGoal(bob, 1.5, true));
-            bob.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(bob, Mob.class, true));
-
-            level.playSound(null, bob.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL.value(), SoundSource.HOSTILE, 1.5f, 0.8f);
+            level.playSound(null, bob.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.5f, 0.8f);
             for (ServerPlayer p : level.players()) {
                 p.sendSystemMessage(Component.literal("BOB GREW INTO BUFF CHICKEN! HE CAN DEFEND HIMSELF NOW!")
                     .withStyle(Style.EMPTY.withColor(0xAA0000).withBold(true)), false);
@@ -198,4 +217,3 @@ public class BobChicken implements ModInitializer {
         }
     }
 }
-
