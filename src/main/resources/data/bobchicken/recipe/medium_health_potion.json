@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " N ",
+    "NPN",
+    " N "
+  ],
+  "key": {
+    "N": "minecraft:netherite_block",
+    "P": "minecraft:potion"
+  },
+  "result": {
+    "id": "bobchicken:medium_health_potion",
+    "count": 1
+  }
+}
