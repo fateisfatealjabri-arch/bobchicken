@@ -42,12 +42,12 @@ public class BobChicken implements ModInitializer {
     private static int itemTimer = 0;
     private static int aiTimer = 0;
     private static final Random RANDOM = new Random();
-    private static final Map<UUID, ServerBossEvent> BOB_BOSS_BARS = new HashMap<>();
+    private static final Map< UUID, ServerBossEvent > BOB_BOSS_BARS = new HashMap< >();
 
     public static final Item MEDIUM_HEALTH_POTION = registerItem("medium_health_potion");
     public static final Item MEGA_HEALTH_POTION = registerItem("mega_health_potion");
 
-    private static final List<Item> HELPFUL_ITEMS = List.of(
+    private static final List< Item > HELPFUL_ITEMS = List.of(
         Items.NETHERITE_BLOCK, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE,
         Items.BREEZE_ROD, Items.MACE, Items.DIAMOND_SWORD, Items.SHIELD,
         Items.TOTEM_OF_UNDYING, Items.OBSIDIAN, Items.COBWEB, Items.ARROW, Items.BOW,
@@ -56,13 +56,13 @@ public class BobChicken implements ModInitializer {
         Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE, Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS
     );
 
-    private static final Set<Item> RARE_STACKABLES = Set.of(
+    private static final Set< Item > RARE_STACKABLES = Set.of(
         Items.NETHERITE_BLOCK, Items.ENCHANTED_GOLDEN_APPLE, Items.BREEZE_ROD
     );
 
     private static Item registerItem(String name) {
         Identifier id = Identifier.fromNamespaceAndPath(MOD_ID, name);
-        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
+        ResourceKey< Item > key = ResourceKey.create(Registries.ITEM, id);
         return Registry.register(BuiltInRegistries.ITEM, key, new Item(new Item.Properties().setId(key).stacksTo(16)));
     }
 
@@ -92,7 +92,7 @@ public class BobChicken implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(Commands.literal("spawnbob").executes(ctx -> {
                 ServerLevel level = ctx.getSource().getLevel();
-                EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("chicken"));
+                EntityType< ? > type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("chicken"));
                 if (!(type.create(level, EntitySpawnReason.COMMAND) instanceof Chicken bob)) return 0;
                 bob.snapTo(ctx.getSource().getPosition().x, ctx.getSource().getPosition().y, ctx.getSource().getPosition().z, 0, 0);
                 bob.setBaby(true);
@@ -114,7 +114,7 @@ public class BobChicken implements ModInitializer {
                 ServerLevel level = ctx.getSource().getLevel();
                 Vec3 pos = ctx.getSource().getPosition();
                 AABB box = new AABB(pos.x - 64, pos.y - 64, pos.z - 64, pos.x + 64, pos.y + 64, pos.z + 64);
-                List<Chicken> bobs = level.getEntitiesOfClass(Chicken.class, box, b -> b.entityTags().contains(BOB_TAG) && !b.entityTags().contains(BUFF_TAG));
+                List< Chicken > bobs = level.getEntitiesOfClass(Chicken.class, box, b -> b.entityTags().contains(BOB_TAG) && !b.entityTags().contains(BUFF_TAG));
                 if (bobs.isEmpty()) {
                     ctx.getSource().sendFailure(Component.literal("No Bob found within 64 blocks!"));
                     return 0;
@@ -123,6 +123,7 @@ public class BobChicken implements ModInitializer {
                 return bobs.size();
             }));
         });
+
         UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
             if (!level.isClientSide() && hand == InteractionHand.MAIN_HAND && entity instanceof Chicken bob && bob.entityTags().contains(BOB_TAG)) {
                 getOrCreateBossBar(bob.getUUID());
@@ -148,86 +149,3 @@ public class BobChicken implements ModInitializer {
                         if (maxStack > 1) {
                             int tierRoll = RANDOM.nextInt(100);
                             if (RARE_STACKABLES.contains(chosen)) {
-                                if (tierRoll < 50) count = 1 + RANDOM.nextInt(5);
-                                else if (tierRoll < 75) count = 6 + RANDOM.nextInt(5);
-                                else if (tierRoll < 95) count = 11 + RANDOM.nextInt(10);
-                                else count = 21 + RANDOM.nextInt(maxStack - 20);
-                            } else {
-                                if (tierRoll < 85) count = 1 + RANDOM.nextInt(Math.min(20, maxStack));
-                                else count = 21 + RANDOM.nextInt(maxStack - 20);
-                            }
-                        }
-                        ItemStack reward = new ItemStack(chosen, count);
-                        player.getInventory().add(reward);
-                        player.sendSystemMessage(Component.literal("Supply Drop! Received: " + count + "x " + reward.getItem().getName(reward).getString()).withStyle(Style.EMPTY.withColor(0x55FFFF)), true);
-                    }
-                }
-            }
-
-            for (ServerLevel level : server.getAllLevels()) {
-                for (UUID id : BOB_BOSS_BARS.keySet()) {
-                    if (level.getEntity(id) instanceof Chicken bob && bob.isAlive()) handleFlight(bob);
-                }
-            }
-
-            aiTimer++;
-            if (aiTimer < 10) return;
-            aiTimer = 0;
-
-            for (ServerLevel level : server.getAllLevels()) {
-                for (ServerPlayer player : level.players()) {
-                    for (Chicken bob : level.getEntitiesOfClass(Chicken.class, player.getBoundingBox().inflate(64.0), b -> b.entityTags().contains(BOB_TAG))) {
-                        getOrCreateBossBar(bob.getUUID());
-                    }
-                }
-                Iterator<Map.Entry<UUID, ServerBossEvent>> it = BOB_BOSS_BARS.entrySet().iterator();
-                while (it.hasNext()) {
-                    Map.Entry<UUID, ServerBossEvent> entry = it.next();
-                    ServerBossEvent bossBar = entry.getValue();
-                    if (level.getEntity(entry.getKey()) instanceof Chicken bob) {
-                        if (!bob.isAlive()) {
-                            bossBar.removeAllPlayers();
-                            it.remove();
-                        } else {
-                            handleBobLogic(level, bob, bossBar);
-                        }
-                    }
-                }
-            }
-        });
-    }
-
-    private static void handleFlight(Chicken bob) {
-        if (bob.getFirstPassenger() instanceof ServerPlayer rider) {
-            bob.setNoGravity(true);
-            bob.resetFallDistance();
-            rider.resetFallDistance();
-            bob.setYRot(rider.getYRot());
-            bob.setYHeadRot(rider.getYRot());
-            if (rider.zza > 0.0f) bob.setDeltaMovement(rider.getLookAngle().scale(0.85));
-            else if (rider.zza  nearbyMobs = level.getEntitiesOfClass(Mob.class, searchBox, mob -> mob != bob && mob.isAlive());
-        for (Mob mob : nearbyMobs) {
-            if (mob.getTarget() != bob) mob.setTarget(bob);
-            if (mob.distanceToSqr(bob) > 2.25) mob.getNavigation().moveTo(bob, 1.25);
-        }
-
-        if (bob.isVehicle()) return;
-
-        if (!isBuff) {
-            bob.setBaby(true);
-            Player nearest = level.getNearestPlayer(bob, 32.0);
-            if (nearest != null && bob.distanceToSqr(nearest) > 9.0) bob.getNavigation().moveTo(nearest, 1.35);
-        } else {
-            Mob closestMob = nearbyMobs.stream().min(Comparator.comparingDouble(m -> m.distanceToSqr(bob))).orElse(null);
-            if (closestMob != null) {
-                bob.getNavigation().moveTo(closestMob, 1.5);
-                if (bob.distanceToSqr(closestMob) <= 12.25) closestMob.hurtServer(level, level.damageSources().mobAttack(bob), 18.0f);
-            } else {
-                Player nearest = level.getNearestPlayer(bob, 32.0);
-                if (nearest != null && bob.distanceToSqr(nearest) > 16.0) bob.getNavigation().moveTo(nearest, 1.35);
-            }
-        }
-
-        if (bob.tickCount >= GROW_UP_TICKS && !isBuff) transformToBuffBob(level, bob);
-    }
-}
