@@ -60,7 +60,6 @@ public class BobChicken implements ModInitializer {
     public void onInitialize() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(Commands.literal("spawnbob")
-                .requires(Commands.hasPermission(Commands.LEVEL_MODERATORS))
                 .executes(context -> {
                     ServerLevel level = context.getSource().getLevel();
                     Chicken bob = EntityType.CHICKEN.create(level, EntitySpawnReason.COMMAND);
@@ -98,8 +97,8 @@ public class BobChicken implements ModInitializer {
                 ItemStack stack = player.getItemInHand(hand);
                 if (stack.is(MEGA_HEALTH_POTION) && bob.getHealth() < bob.getMaxHealth()) {
                     bob.setHealth(Math.min(bob.getMaxHealth(), bob.getHealth() + 50.0f));
-                    if (!player.isCreative()) stack.shrink(1);
-                    level.playSound(null, bob.blockPosition(), SoundEvents.GENERIC_DRINK, SoundSource.PLAYERS, 1.0f, 1.2f);
+                    stack.consume(1, player);
+                    level.playSound(null, bob.blockPosition(), SoundEvents.GENERIC_DRINK.value(), SoundSource.PLAYERS, 1.0f, 1.2f);
                     if (player instanceof ServerPlayer serverPlayer) {
                         serverPlayer.sendSystemMessage(Component.literal("Healed Bob! HP: " + (int)bob.getHealth() + "/" + (int)bob.getMaxHealth())
                             .withStyle(Style.EMPTY.withColor(0xFF55FF)), true);
@@ -134,14 +133,15 @@ public class BobChicken implements ModInitializer {
                         Item chosen = HELPFUL_ITEMS.get(roll);
                         ItemStack reward = new ItemStack(chosen, chosen == Items.NETHERITE_BLOCK ? 2 : 1);
                         player.getInventory().add(reward);
-                        player.sendSystemMessage(Component.literal("Supply Drop! Received: " + reward.getHoverName().getString())
+                        player.sendSystemMessage(Component.literal("Supply Drop! Received: " + reward.getItem().getName(reward).getString())
                             .withStyle(Style.EMPTY.withColor(0x55FFFF)), true);
                     }
                 }
             }
 
+            AABB worldBox = new AABB(-30000000, -64, -30000000, 30000000, 320, 30000000);
             for (ServerLevel level : server.getAllLevels()) {
-                for (Chicken bob : level.getEntities(EntityType.CHICKEN, b -> b.getTags().contains(BOB_TAG))) {
+                for (Chicken bob : level.getEntitiesOfClass(Chicken.class, worldBox, b -> b.getTags().contains(BOB_TAG))) {
                     handleBobLogic(level, bob);
                 }
             }
@@ -191,16 +191,6 @@ public class BobChicken implements ModInitializer {
         if (bob.tickCount >= GROW_UP_TICKS && !isBuff) {
             bob.addTag(BUFF_TAG);
             bob.setBaby(false);
-            if (bob.getAttribute(Attributes.SCALE) != null) {
-                bob.getAttribute(Attributes.SCALE).setBaseValue(2.5);
-            }
-            if (bob.getAttribute(Attributes.MAX_HEALTH) != null) {
-                bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(300.0);
-            }
-            if (bob.getAttribute(Attributes.MOVEMENT_SPEED) != null) {
-                p.sendSystemMessage(Component.literal("BOB GREW INTO BUFF CHICKEN! HE CAN DEFEND HIMSELF NOW!")
-                    .withStyle(Style.EMPTY.withColor(0xAA0000).withBold(true)), false);
-            }
-        }
-    }
-}
+            if (bob.getAttribute(Attributes.SCALE) != null) bob.getAttribute(Attributes.SCALE).setBaseValue(2.5);
+            if (bob.getAttribute(Attributes.MAX_HEALTH) != null) bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(300.0);
+            if (bob.getAttribute(Attributes.MOVEMENT_SPEED) != null) bob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.35);
