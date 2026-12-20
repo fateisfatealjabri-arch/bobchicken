@@ -189,3 +189,9 @@ public class BobChicken implements ModInitializer {
             bob.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(bob, Mob.class, true));
 
             level.playSound(null, bob.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL.value(), SoundSource.HOSTILE, 1.5f, 0.8f);
+            level.playSound(null, bob.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL.value(), SoundSource.HOSTILE, 1.5f, 0.8f);
+            level.players().forEach(p -> p.displayClientMessage(Component.literal("BOB GREW INTO BUFF CHICKEN! HE CAN DEFEND HIMSELF NOW!")
+                .withStyle(Style.EMPTY.withColor(0xAA0000).withBold(true)), false));
+        }
+    }
+}
