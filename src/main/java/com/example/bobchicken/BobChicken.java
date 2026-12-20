@@ -123,7 +123,6 @@ public class BobChicken implements ModInitializer {
                 return bobs.size();
             }));
         });
-
         UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
             if (!level.isClientSide() && hand == InteractionHand.MAIN_HAND && entity instanceof Chicken bob && bob.entityTags().contains(BOB_TAG)) {
                 getOrCreateBossBar(bob.getUUID());
@@ -149,3 +148,86 @@ public class BobChicken implements ModInitializer {
                         if (maxStack > 1) {
                             int tierRoll = RANDOM.nextInt(100);
                             if (RARE_STACKABLES.contains(chosen)) {
+                                if (tierRoll < 50) count = 1 + RANDOM.nextInt(5);
+                                else if (tierRoll < 75) count = 6 + RANDOM.nextInt(5);
+                                else if (tierRoll < 95) count = 11 + RANDOM.nextInt(10);
+                                else count = 21 + RANDOM.nextInt(maxStack - 20);
+                            } else {
+                                if (tierRoll < 85) count = 1 + RANDOM.nextInt(Math.min(20, maxStack));
+                                else count = 21 + RANDOM.nextInt(maxStack - 20);
+                            }
+                        }
+                        ItemStack reward = new ItemStack(chosen, count);
+                        player.getInventory().add(reward);
+                        player.sendSystemMessage(Component.literal("Supply Drop! Received: " + count + "x " + reward.getItem().getName(reward).getString()).withStyle(Style.EMPTY.withColor(0x55FFFF)), true);
+                    }
+                }
+            }
+
+            for (ServerLevel level : server.getAllLevels()) {
+                for (UUID id : BOB_BOSS_BARS.keySet()) {
+                    if (level.getEntity(id) instanceof Chicken bob && bob.isAlive()) handleFlight(bob);
+                }
+            }
+
+            aiTimer++;
+            if (aiTimer < 10) return;
+            aiTimer = 0;
+
+            for (ServerLevel level : server.getAllLevels()) {
+                for (ServerPlayer player : level.players()) {
+                    for (Chicken bob : level.getEntitiesOfClass(Chicken.class, player.getBoundingBox().inflate(64.0), b -> b.entityTags().contains(BOB_TAG))) {
+                        getOrCreateBossBar(bob.getUUID());
+                    }
+                }
+                Iterator<Map.Entry<UUID, ServerBossEvent>> it = BOB_BOSS_BARS.entrySet().iterator();
+                while (it.hasNext()) {
+                    Map.Entry<UUID, ServerBossEvent> entry = it.next();
+                    ServerBossEvent bossBar = entry.getValue();
+                    if (level.getEntity(entry.getKey()) instanceof Chicken bob) {
+                        if (!bob.isAlive()) {
+                            bossBar.removeAllPlayers();
+                            it.remove();
+                        } else {
+                            handleBobLogic(level, bob, bossBar);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private static void handleFlight(Chicken bob) {
+        if (bob.getFirstPassenger() instanceof ServerPlayer rider) {
+            bob.setNoGravity(true);
+            bob.resetFallDistance();
+            rider.resetFallDistance();
+            bob.setYRot(rider.getYRot());
+            bob.setYHeadRot(rider.getYRot());
+            if (rider.zza > 0.0f) bob.setDeltaMovement(rider.getLookAngle().scale(0.85));
+            else if (rider.zza  nearbyMobs = level.getEntitiesOfClass(Mob.class, searchBox, mob -> mob != bob && mob.isAlive());
+        for (Mob mob : nearbyMobs) {
+            if (mob.getTarget() != bob) mob.setTarget(bob);
+            if (mob.distanceToSqr(bob) > 2.25) mob.getNavigation().moveTo(bob, 1.25);
+        }
+
+        if (bob.isVehicle()) return;
+
+        if (!isBuff) {
+            bob.setBaby(true);
+            Player nearest = level.getNearestPlayer(bob, 32.0);
+            if (nearest != null && bob.distanceToSqr(nearest) > 9.0) bob.getNavigation().moveTo(nearest, 1.35);
+        } else {
+            Mob closestMob = nearbyMobs.stream().min(Comparator.comparingDouble(m -> m.distanceToSqr(bob))).orElse(null);
+            if (closestMob != null) {
+                bob.getNavigation().moveTo(closestMob, 1.5);
+                if (bob.distanceToSqr(closestMob) <= 12.25) closestMob.hurtServer(level, level.damageSources().mobAttack(bob), 18.0f);
+            } else {
+                Player nearest = level.getNearestPlayer(bob, 32.0);
+                if (nearest != null && bob.distanceToSqr(nearest) > 16.0) bob.getNavigation().moveTo(nearest, 1.35);
+            }
+        }
+
+        if (bob.tickCount >= GROW_UP_TICKS && !isBuff) transformToBuffBob(level, bob);
+    }
+}
