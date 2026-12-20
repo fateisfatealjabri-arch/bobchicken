@@ -64,11 +64,17 @@ public class BobChicken implements ModInitializer {
         return Registry.register(BuiltInRegistries.ITEM, key, new Item(new Item.Properties().setId(key).stacksTo(16)));
     }
 
-    private static ServerBossEvent getOrCreateBossBar(UUID bobId) {
+        private static ServerBossEvent getOrCreateBossBar(UUID bobId) {
         return BOB_BOSS_BARS.computeIfAbsent(bobId, id ->
-ServerBossEvent(Identifier.fromNamespaceAndPath(MOD_ID, "bob_" + id), ...)
+            new ServerBossEvent(
+                Identifier.fromNamespaceAndPath(MOD_ID, "bob_" + id),
+                Component.literal("Bob [100/100 HP]"),
+                BossEvent.BossBarColor.YELLOW,
+                BossEvent.BossBarOverlay.PROGRESS
+            )
         );
     }
+
 
     private static void transformToBuffBob(ServerLevel level, Chicken bob) {
         if (bob.entityTags().contains(BUFF_TAG)) return;
