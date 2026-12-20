@@ -10,8 +10,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -24,7 +24,7 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.animal.Chicken;
+import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -53,7 +53,7 @@ public class BobChicken implements ModInitializer {
     );
 
     private static Item registerItem(String name) {
-        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(MOD_ID, name);
+        Identifier id = Identifier.fromNamespaceAndPath(MOD_ID, name);
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
         return Registry.register(BuiltInRegistries.ITEM, key, new Item(new Item.Properties().setId(key).stacksTo(16)));
     }
@@ -63,7 +63,7 @@ public class BobChicken implements ModInitializer {
         // 1. Command to spawn Baby Bob: /spawnbob
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(Commands.literal("spawnbob")
-                .requires(source -> source.hasPermissionLevel(2))
+                .requires(Commands.hasPermission(Commands.LEVEL_MODERATORS))
                 .executes(context -> {
                     ServerLevel level = context.getSource().getLevel();
                     Chicken bob = new Chicken(EntityType.CHICKEN, level);
@@ -100,8 +100,10 @@ public class BobChicken implements ModInitializer {
                     bob.setHealth(Math.min(bob.getMaxHealth(), bob.getHealth() + 50.0f));
                     if (!player.isCreative()) stack.shrink(1);
                     level.playSound(null, bob.blockPosition(), SoundEvents.GENERIC_DRINK.value(), SoundSource.PLAYERS, 1.0f, 1.2f);
-                    player.displayClientMessage(Component.literal("Healed Bob! HP: " + (int)bob.getHealth() + "/" + (int)bob.getMaxHealth())
-                        .withStyle(Style.EMPTY.withColor(0xFF55FF)), true);
+                    if (player instanceof ServerPlayer serverPlayer) {
+                        serverPlayer.sendSystemMessage(Component.literal("Healed Bob! HP: " + (int)bob.getHealth() + "/" + (int)bob.getMaxHealth())
+                            .withStyle(Style.EMPTY.withColor(0xFF55FF)), true);
+                    }
                     return InteractionResult.SUCCESS;
                 }
             }
@@ -120,20 +122,20 @@ public class BobChicken implements ModInitializer {
                             server.createCommandSourceStack().withSuppressedOutput(),
                             "execute as " + player.getName().getString() + " run orbital give nuke"
                         );
-                        player.displayClientMessage(Component.literal("Supply Drop! Received: Orbital Nuke")
+                        player.sendSystemMessage(Component.literal("Supply Drop! Received: Orbital Nuke")
                             .withStyle(Style.EMPTY.withColor(0xFF5555)), true);
                     } else if (roll == HELPFUL_ITEMS.size() + 1) {
                         server.getCommands().performPrefixedCommand(
                             server.createCommandSourceStack().withSuppressedOutput(),
                             "execute as " + player.getName().getString() + " run orbital give stab"
                         );
-                        player.displayClientMessage(Component.literal("Supply Drop! Received: Orbital Stab")
+                        player.sendSystemMessage(Component.literal("Supply Drop! Received: Orbital Stab")
                             .withStyle(Style.EMPTY.withColor(0x55FFFF)), true);
                     } else {
                         Item chosen = HELPFUL_ITEMS.get(roll);
                         ItemStack reward = new ItemStack(chosen, chosen == Items.NETHERITE_BLOCK ? 2 : 1);
                         player.getInventory().add(reward);
-                        player.displayClientMessage(Component.literal("Supply Drop! Received: " + reward.getHoverName().getString())
+                        player.sendSystemMessage(Component.literal("Supply Drop! Received: " + reward.getHoverName().getString())
                             .withStyle(Style.EMPTY.withColor(0x55FFFF)), true);
                     }
                 }
@@ -189,9 +191,3 @@ public class BobChicken implements ModInitializer {
             bob.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(bob, Mob.class, true));
 
             level.playSound(null, bob.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL.value(), SoundSource.HOSTILE, 1.5f, 0.8f);
-            level.playSound(null, bob.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL.value(), SoundSource.HOSTILE, 1.5f, 0.8f);
-            level.players().forEach(p -> p.displayClientMessage(Component.literal("BOB GREW INTO BUFF CHICKEN! HE CAN DEFEND HIMSELF NOW!")
-                .withStyle(Style.EMPTY.withColor(0xAA0000).withBold(true)), false));
-        }
-    }
-}
