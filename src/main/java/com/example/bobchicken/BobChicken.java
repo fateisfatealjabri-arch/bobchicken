@@ -29,6 +29,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -65,8 +66,24 @@ public class BobChicken implements ModInitializer {
 
     private static ServerBossEvent getOrCreateBossBar(UUID bobId) {
         return BOB_BOSS_BARS.computeIfAbsent(bobId, id ->
-            new ServerBossEvent(Component.literal("Baby Bob [100/100 HP]"), BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS)
+            new ServerBossEvent(Component.literal("Bob [100/100 HP]"), BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS)
         );
+    }
+
+    private static void transformToBuffBob(ServerLevel level, Chicken bob) {
+        if (bob.entityTags().contains(BUFF_TAG)) return;
+        bob.addTag(BUFF_TAG);
+        bob.setBaby(false);
+        if (bob.getAttribute(Attributes.SCALE) != null) bob.getAttribute(Attributes.SCALE).setBaseValue(2.5);
+        if (bob.getAttribute(Attributes.MAX_HEALTH) != null) bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(300.0);
+        if (bob.getAttribute(Attributes.MOVEMENT_SPEED) != null) bob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.35);
+        bob.setHealth(300.0f);
+        bob.setCustomName(Component.literal("Bob").withStyle(Style.EMPTY.withColor(0xFF5555).withBold(true)));
+
+        level.playSound(null, bob.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.5f, 0.8f);
+        for (ServerPlayer p : level.players()) {
+            p.sendSystemMessage(Component.literal("Bob has grown up!").withStyle(Style.EMPTY.withColor(0xAA0000).withBold(true)), false);
+        }
     }
 
     @Override
@@ -82,7 +99,7 @@ public class BobChicken implements ModInitializer {
                     bob.setBaby(true);
                     bob.setAge(-GROW_UP_TICKS);
                     bob.addTag(BOB_TAG);
-                    bob.setCustomName(Component.literal("Baby Bob").withStyle(Style.EMPTY.withColor(0xFFAA00).withBold(true)));
+                    bob.setCustomName(Component.literal("Bob").withStyle(Style.EMPTY.withColor(0xFFAA00).withBold(true)));
                     bob.setCustomNameVisible(true);
                     bob.setGlowingTag(true);
                     bob.setPersistenceRequired();
@@ -91,8 +108,24 @@ public class BobChicken implements ModInitializer {
 
                     level.addFreshEntity(bob);
                     getOrCreateBossBar(bob.getUUID());
-                    context.getSource().sendSuccess(() -> Component.literal("Baby Bob spawned!").withStyle(Style.EMPTY.withColor(0x55FF55)), true);
+                    context.getSource().sendSuccess(() -> Component.literal("Bob spawned!").withStyle(Style.EMPTY.withColor(0x55FF55)), true);
                     return 1;
+                }));
+
+            dispatcher.register(Commands.literal("growbob")
+                .executes(context -> {
+                    ServerLevel level = context.getSource().getLevel();
+                    Vec3 pos = context.getSource().getPosition();
+                    AABB box = new AABB(pos.x - 64, pos.y - 64, pos.z - 64, pos.x + 64, pos.y + 64, pos.z + 64);
+                    List<Chicken> bobs = level.getEntitiesOfClass(Chicken.class, box, b -> b.entityTags().contains(BOB_TAG) && !b.entityTags().contains(BUFF_TAG));
+                    if (bobs.isEmpty()) {
+                        context.getSource().sendFailure(Component.literal("No Bob found within 64 blocks!"));
+                        return 0;
+                    }
+                    for (Chicken bob : bobs) {
+                        transformToBuffBob(level, bob);
+                    }
+                    return bobs.size();
                 }));
         });
 
@@ -145,40 +178,3 @@ public class BobChicken implements ModInitializer {
                     }
                 }
 
-                Iterator<Map.Entry<UUID, ServerBossEvent>> it = BOB_BOSS_BARS.entrySet().iterator();
-                while (it.hasNext()) {
-                    Map.Entry<UUID, ServerBossEvent> entry = it.next();
-                    ServerBossEvent bossBar = entry.getValue();
-                    if (level.getEntity(entry.getKey()) instanceof Chicken bob) {
-                        if (!bob.isAlive()) {
-                            bossBar.removeAllPlayers();
-                            it.remove();
-                        } else {
-                            handleBobLogic(level, bob, bossBar);
-                        }
-                    }
-                }
-            }
-        });
-    }
-
-    private static void handleBobLogic(ServerLevel level, Chicken bob, ServerBossEvent bossBar) {
-        boolean isBuff = bob.entityTags().contains(BUFF_TAG);
-        String label = (isBuff ? "BUFF BOB" : "Baby Bob") + " [" + (int)Math.ceil(bob.getHealth()) + "/" + (int)bob.getMaxHealth() + " HP]";
-        bossBar.setName(Component.literal(label).withStyle(Style.EMPTY.withColor(isBuff ? 0xFF5555 : 0xFFAA00).withBold(true)));
-        bossBar.setProgress(Math.max(0.0f, Math.min(1.0f, bob.getHealth() / bob.getMaxHealth())));
-        bossBar.setColor(isBuff ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.YELLOW);
-        bossBar.setOverlay(isBuff ? BossEvent.BossBarOverlay.NOTCHED_10 : BossEvent.BossBarOverlay.PROGRESS);
-
-        for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(bob) <= 4096.0) {
-                bossBar.addPlayer(player);
-            } else {
-                bossBar.removePlayer(player);
-            }
-        }
-
-        AABB searchBox = bob.getBoundingBox().inflate(16.0);
-        List<Mob> nearbyMobs = level.getEntitiesOfClass(Mob.class, searchBox, mob -> mob != bob && mob.isAlive());
-        for (Mob mob : nearbyMobs) {
-            if (mob.getTarget() != bob) mob.setTarget(bob);
