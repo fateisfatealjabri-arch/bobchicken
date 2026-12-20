@@ -177,4 +177,66 @@ public class BobChicken implements ModInitializer {
                         getOrCreateBossBar(bob.getUUID());
                     }
                 }
+                Iterator<Map.Entry<UUID, ServerBossEvent>> it = BOB_BOSS_BARS.entrySet().iterator();
+                while (it.hasNext()) {
+                    Map.Entry<UUID, ServerBossEvent> entry = it.next();
+                    ServerBossEvent bossBar = entry.getValue();
+                    if (level.getEntity(entry.getKey()) instanceof Chicken bob) {
+                        if (!bob.isAlive()) {
+                            bossBar.removeAllPlayers();
+                            it.remove();
+                        } else {
+                            handleBobLogic(level, bob, bossBar);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private static void handleBobLogic(ServerLevel level, Chicken bob, ServerBossEvent bossBar) {
+        boolean isBuff = bob.entityTags().contains(BUFF_TAG);
+        String label = "Bob [" + (int)Math.ceil(bob.getHealth()) + "/" + (int)bob.getMaxHealth() + " HP]";
+        bossBar.setName(Component.literal(label).withStyle(Style.EMPTY.withColor(isBuff ? 0xFF5555 : 0xFFAA00).withBold(true)));
+        bossBar.setProgress(Math.max(0.0f, Math.min(1.0f, bob.getHealth() / bob.getMaxHealth())));
+        bossBar.setColor(isBuff ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.YELLOW);
+        bossBar.setOverlay(isBuff ? BossEvent.BossBarOverlay.NOTCHED_10 : BossEvent.BossBarOverlay.PROGRESS);
+
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(bob) <= 4096.0) {
+                bossBar.addPlayer(player);
+            } else {
+                bossBar.removePlayer(player);
+            }
+        }
+
+        AABB searchBox = bob.getBoundingBox().inflate(16.0);
+        List<Mob> nearbyMobs = level.getEntitiesOfClass(Mob.class, searchBox, mob -> mob != bob && mob.isAlive());
+        for (Mob mob : nearbyMobs) {
+            if (mob.getTarget() != bob) mob.setTarget(bob);
+            if (mob.distanceToSqr(bob) > 2.25) mob.getNavigation().moveTo(bob, 1.25);
+        }
+
+        if (!isBuff) {
+            bob.setBaby(true);
+            Player nearest = level.getNearestPlayer(bob, 32.0);
+            if (nearest != null && bob.distanceToSqr(nearest) > 9.0) bob.getNavigation().moveTo(nearest, 1.35);
+        } else {
+            Mob closestMob = nearbyMobs.stream().min(Comparator.comparingDouble(m -> m.distanceToSqr(bob))).orElse(null);
+            if (closestMob != null) {
+                bob.getNavigation().moveTo(closestMob, 1.5);
+                if (bob.distanceToSqr(closestMob) <= 12.25) {
+                    closestMob.hurtServer(level, level.damageSources().mobAttack(bob), 18.0f);
+                }
+            } else {
+                Player nearest = level.getNearestPlayer(bob, 32.0);
+                if (nearest != null && bob.distanceToSqr(nearest) > 16.0) bob.getNavigation().moveTo(nearest, 1.35);
+            }
+        }
+
+        if (bob.tickCount >= GROW_UP_TICKS && !isBuff) {
+            transformToBuffBob(level, bob);
+        }
+    }
+}
 
