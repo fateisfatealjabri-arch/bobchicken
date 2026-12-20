@@ -198,3 +198,9 @@ public class BobChicken implements ModInitializer {
                 bob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(300.0);
             }
             if (bob.getAttribute(Attributes.MOVEMENT_SPEED) != null) {
+                p.sendSystemMessage(Component.literal("BOB GREW INTO BUFF CHICKEN! HE CAN DEFEND HIMSELF NOW!")
+                    .withStyle(Style.EMPTY.withColor(0xAA0000).withBold(true)), false);
+            }
+        }
+    }
+}
